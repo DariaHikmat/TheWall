@@ -1,0 +1,8 @@
+C1 ConfigMap process visibility — 2026-11-27 Europe/Stockholm
+18:14:43.666+01:00 Before change, both web Pods reported DB_PORT=5432.
+18:14:45.308+01:00 ConfigMap wall-web-config changed to DB_PORT=05432.
+Immediately after update, both existing Pods still reported DB_PORT=5432.
+18:15:04.294+01:00 After oc rollout restart and successful rollout, new Pods reported DB_PORT=05432. Flask DB_CONFIG is built at import, and env-based ConfigMap values are fixed for the process lifetime, so Pod recreation was required.
+Route returned HTTP 200 and E2E-2026-11-27-001 remained visible with DB_PORT=05432 (int parses it as 5432).
+Then ConfigMap was restored to 5432 and wall-web rolled again. 18:15:24.735+01:00 Route returned 200; current Ready Pods reported DB_PORT=5432.
+No measured HTTP outage was recorded during this benign config test.

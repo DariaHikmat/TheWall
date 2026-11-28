@@ -1,0 +1,21 @@
+H2–H4 · recreate app resources with existing Secret/PVC · 2026-11-27 Europe/Stockholm
+
+Before H2, HTTPS returned 200 and V10-before.png captured the working page with five saved fakes. PVC `wall-db-data` was Bound, UID a20f5950-57ef-4153-bb57-9096d6c36d4c. Secret `wall-db-auth` existed and was left untouched. Writes were paused for the recreate window.
+
+Exactly these existing objects were deleted and recreated from `manifests/wall.yaml`:
+- Deployment `wall-web`
+- Deployment `wall-db`
+- Service `wall-web`
+- Service `wall-db`
+- Route `wall-web`
+- NetworkPolicy `wall-db-from-web-only`
+- HorizontalPodAutoscaler `wall-web`
+- ConfigMap `wall-web-config`
+
+Preserved: Secret `wall-db-auth` and PVC `wall-db-data`; PVC UID before/after was a20f5950-57ef-4153-bb57-9096d6c36d4c. New PVC object was not made. The DB Deployment was stopped by deleting it; after reapply it mounted the same claim and became Ready. The separate load ConfigMap `wall-load-script` was subsequently deleted as test cleanup; it was not part of the application-object recreation list.
+
+After reapply: DB 1/1 Ready, web 2/2 Ready, HPA 2 replicas, NetworkPolicy and Route present. HTTPS returned 200; HTTP returned 302 to HTTPS. POST E2E-2026-11-27-005 returned 302, SQL counted five E2E rows, and both new web Pods independently found the fifth row. Route screenshot V10-after.png shows V2, web Pod, database host, five messages and the latest fake post. The database Pod UID changed again during H2; data persisted because the PVC UID remained the same.
+
+Final cleanup checked: no `wall-load`, `wall-client`, `wall-auth-check` or invalid-image Pod; temporary old-auth Secret and `wall-load-script` ConfigMap removed. No intentional bad selector, DB_NAME or image remains. Final Route: https://wall-web-student-daria-h-hotmail-com.apps.okd.cloud2.se/ .
+
+Separate empty-PVC exercise is documented but not performed after H2; the initial first deployment did start the database on a new empty PVC. A future isolated empty-PVC test must use a separate claim and must not delete `wall-db-data`.

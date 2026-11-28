@@ -1,0 +1,5 @@
+F1–F4 · release and rollback · 2026-11-27 Europe/Stockholm
+V1 is built from the requested upstream commit and tagged `docker.io/dariadevops2/the-wall:v1`; V2 source diff is the HTML title `THE WALL_` → `THE WALL V2_`, published as `:v2`. Immutable digests and source hash checks: V1-build.txt/local-build.txt. Running OKD web imageID is the V2 digest.
+V2 was rolled out and browser screenshot showed the new title and saved messages. Database was not changed as part of the app release.
+Saved the working Deployment revision (revision 4, pinned V2). Changed only `deployment/wall-web` image to `docker.io/dariadevops2/the-wall:bad-no-such-tag`. The rollout timed out as expected; new Pod was ImagePullBackOff. Events identified Docker Hub `manifest unknown`; old Ready replicas remained available and Route returned 200.
+`oc rollout undo deployment/wall-web` restored the good pinned V2 image. Deployment became Ready and Route returned 200. Later H2 verification posted E2E-2026-11-27-005 (302), read the page (200), and SQL counted five preserved rows. Final manifest remains pinned to the V2 digest. DB Deployment/PVC were never modified during this rollback test.

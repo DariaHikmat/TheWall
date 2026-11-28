@@ -1,0 +1,6 @@
+B1/B2/F2 · HTTPS route/read-write · 2026-11-27 Europe/Stockholm
+Route: https://wall-web-student-daria-h-hotmail-com.apps.okd.cloud2.se/
+GET over HTTPS with normal TLS certificate verification returned HTTP 200. HTTP returned HTTP 302 and Location redirected to the HTTPS URL. Route is edge termination with insecureEdgeTerminationPolicy=Redirect; its backend is the internal wall-web Service.
+POST `/post` with author WallLab and fake message E2E-2026-11-27-001 returned HTTP 302 to `/`; subsequent HTTPS GET returned 200 and rendered the saved message. Three additional posts were checked through SQL/UI during persistence. The final page screenshot V10-after.png shows all five messages and the serving Pod.
+The rendered system information showed DB host `wall-db`; app GET executes a SQL SELECT. `wall-db` is a ClusterIP Service on TCP 5432, not exposed by a Route.
+V2 title is `THE WALL V2_`. Functional GET/POST and the old rows remained after image rollout/rollback and DB Pod replacement. Browser screenshots: V2-route.png (release), V6-persistence.png and V10-after.png.

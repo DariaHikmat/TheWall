@@ -1,0 +1,10 @@
+D1–D4 · Persistent database storage · 2026-11-27 Europe/Stockholm
+PVC wall-db-data: UID a20f5950-57ef-4153-bb57-9096d6c36d4c, Bound, 1Gi, RWO, gp3-csi; mounted at /var/lib/pgsql/data.
+Before DB-Pod deletion, wall-db Pod `wall-db-7cb4b98d67-bwktl` UID a171e4de-f6ce-48ef-b082-3319021156c8. SQL contained:
+1 WallLab E2E-2026-11-27-001
+2 WallLab E2E-2026-11-27-002
+3 WallLab E2E-2026-11-27-003
+At 18:30:28+01:00, deleted only that Pod and waited for its Deployment replacement. New Pod `wall-db-7cb4b98d67-g4s9q` UID a70e767f-067c-455f-b324-64c699cf052f became Ready. PVC UID before/after stayed a20f5950-57ef-4153-bb57-9096d6c36d4c. SQL returned all three original rows.
+After rotation and H2, a fourth and fifth fake post were accepted; SQL count was 5. Both recreated web Pods, `wall-web-c6b4dfcd5-875vf` and `wall-web-c6b4dfcd5-zf958`, independently queried the shared database and each found E2E-2026-11-27-005. They also served `Messages: 5` from the Route.
+Screenshot V6-persistence.png captures V2, the serving web Pod, wall-db host, count 5 and visible fake messages. H2 kept the same PVC; no PVC was deleted.
+The single PostgreSQL replica uses Recreate so two DB processes never mount/write the single RWO data directory concurrently. A PVC protects data from Pod replacement, not volume/account/cluster loss. Backup/restore is not tested; proposed recovery is encrypted `pg_dump -Fc` to separate protected storage, retention, and restore drills into an isolated PVC.

@@ -1,0 +1,37 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: wall-load
+  labels:
+    app: wall-load
+    app.kubernetes.io/part-of: the-wall
+spec:
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: load
+      image: python:3.12-slim
+      command: ["python", "/script/lastgenerator.py", "--url", "http://wall-web/", "--duration", "60", "--concurrency", "2", "--timeout", "5"]
+      resources:
+        requests:
+          cpu: 100m
+          memory: 64Mi
+        limits:
+          cpu: 250m
+          memory: 128Mi
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]
+      volumeMounts:
+        - name: script
+          mountPath: /script
+          readOnly: true
+  volumes:
+    - name: script
+      configMap:
+        name: wall-load-script
+        defaultMode: 0444

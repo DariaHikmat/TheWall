@@ -1,0 +1,14 @@
+G1/G2 · incident observations and recovery · 2026-11-27 Europe/Stockholm
+
+G1 — wrong database Service selector
+Before: wall-db selected `app=wall-db`; DB Pod healthy; web Pod `wall-web-5dbc98d545-gkmgg`, restartCount 0. At approximately 18:34 local, `oc set selector service/wall-db app=wall-db-typo` was applied. Endpoints became `<none>`.
+Evidence: from the existing web process, GET /health returned 200; GET / returned HTTP 503 because app SQL could not reach PostgreSQL. Web Pod became NotReady/readiness probe reported 503; restartCount remained 0. The container process was alive, so readiness removal did not restart it. Route would have no ready backends; the in-Pod check separated process health from DB-dependent readiness.
+Hypothesis was wrong Service selector, not bad credentials or DB down. `oc get service wall-db -o jsonpath='{.spec.selector}'`, `oc get endpoints wall-db`, Pod labels, `/health`, `/` and restartCount discriminated it. Restored selector `app=wall-db`; Endpoints returned to the DB Pod and readiness returned.
+Prevent: label/selector review in change checklist; keep probe roles distinct; alert on endpoint count/readiness.
+
+G2 — invalid DB_NAME
+At approximately 18:35 local, changed only `wall-web-config` DB_NAME to `wall-missing-for-test`, then explicitly restarted web. New process loaded the value and `start.sh` called `initialize()` before Gunicorn. Logs showed `database "wall-missing-for-test" does not exist` repeatedly (attempts 2–7 captured). During initialization, `/health` listener was not yet available; startup probe briefly saw connection refused. Existing Pods could serve during rolling replacement until they were replaced; bad Pods were not Ready. This differs from G1: DB Service had endpoints, but PostgreSQL rejected the requested database name; the HTTP server had not started because initialization precedes Gunicorn.
+Restored DB_NAME=walldb and restarted web. New Pods initialized against the existing database, rollout completed and HTTPS returned 200. Subsequent read, POST and SQL count were successful; see V10-recreate.txt. No DB data was changed by the fault.
+Prevent: validate ConfigMap key/value against DB Service/database and require GET / plus Pod startup logs before rollout completion.
+
+Both tests were conducted in the assigned project and recovered. Their local wall-clock windows are approximate because the first command scripts did not record timestamps; Kubernetes event timestamps corroborate the 18:34/18:35 local sequence. Exact probe timestamps were captured for the separate password rotation in V5-probe2.csv.

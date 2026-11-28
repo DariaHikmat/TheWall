@@ -1,0 +1,10 @@
+V1/A1–A5 · OKD build/source/deployment · 2026-11-27 Europe/Stockholm
+
+Upstream: https://github.com/jonasbjork/the-wall/tree/caa199b60b0218675bc2156f0dff00131d464512
+Local V1 app.py and requirements.txt match upstream Git blob IDs (details: local-build.txt). V2 changes only HTML title `THE WALL_` → `THE WALL V2_`; Containerfile/start.sh, manifests, test scripts and docs are project additions.
+Registry: public docker.io/dariadevops2/the-wall. V1 `:v1` digest sha256:2fe3a5f099bfd4d1e46ee60ae5e4a26e97f8b277b1a10bcff8a1547f5d594a14; V2 `:v2` digest sha256:b23ffc50b1757394fe3cafdcc8428a99feff6a2f789c06265746a15de3ba9c3c. Anonymous manifest GET returned HTTP 200 for both. Current Deployment pins the V2 digest.
+OKD: `oc whoami` daria-h@hotmail.com; project student-daria-h-hotmail-com; OKD 4.22 client 4.22.0; server Kubernetes v1.35.6. Source CLI checksum verified in local-build.txt.
+Current web Pod imageID (both Ready Pods): docker.io/dariadevops2/the-wall@sha256:b23ffc50b1757394fe3cafdcc8428a99feff6a2f789c06265746a15de3ba9c3c. DB imageID: quay.io/kurs/postgresql@sha256:0b72844fb88716d8b381c065d95e02ce6b458472170576d71cbe3a326529dd97.
+Final deployment: wall-web 2/2 Ready, wall-db 1/1 Ready, web/db Services ClusterIP (80→8080, TCP 5432), HPA 2–3, Route TLS edge/Redirect. DB Deployment is one replica with Recreate. Initial deployment used a new 1Gi RWO PVC; app initialized its table. Existing-message start and H2 recovery also succeeded.
+Python packages in V2 image are listed in local-build.txt (Flask 3.1.3, gunicorn 23.0.0, psycopg 3.3.9; full list there). Both images target linux/amd64. PostgreSQL is course image PostgreSQL 16 pinned to its digest. The course image uses POSTGRESQL_USER/PASSWORD/DATABASE and /var/lib/pgsql/data.
+Build commands, source hash checks and the original local Podman verification: local-build.txt. Full install and recreation steps: README.md.
