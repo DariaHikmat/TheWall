@@ -1,0 +1,280 @@
+# Create wall-db-auth first; the web image is pinned to the published V2 digest below.
+# Apply to the assigned project; these resources intentionally do not create a Namespace.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: wall-web-config
+  labels:
+    app.kubernetes.io/part-of: the-wall
+data:
+  DB_HOST: wall-db
+  DB_PORT: "5432"
+  DB_NAME: walldb
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: wall-db-data
+  labels:
+    app.kubernetes.io/part-of: the-wall
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wall-db
+  labels:
+    app.kubernetes.io/part-of: the-wall
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: wall-db
+  template:
+    metadata:
+      labels:
+        app: wall-db
+        app.kubernetes.io/part-of: the-wall
+    spec:
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgresql
+          image: quay.io/kurs/postgresql@sha256:0b72844fb88716d8b381c065d95e02ce6b458472170576d71cbe3a326529dd97
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: postgresql
+              containerPort: 5432
+          env:
+            - name: POSTGRESQL_USER
+              valueFrom:
+                secretKeyRef:
+                  name: wall-db-auth
+                  key: username
+            - name: POSTGRESQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: wall-db-auth
+                  key: password
+            - name: POSTGRESQL_DATABASE
+              valueFrom:
+                configMapKeyRef:
+                  name: wall-web-config
+                  key: DB_NAME
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          startupProbe:
+            exec:
+              command: ["/bin/sh", "-c", "pg_isready -h 127.0.0.1 -U \"$POSTGRESQL_USER\" -d \"$POSTGRESQL_DATABASE\""]
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: ["/bin/sh", "-c", "pg_isready -h 127.0.0.1 -U \"$POSTGRESQL_USER\" -d \"$POSTGRESQL_DATABASE\""]
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command: ["/bin/sh", "-c", "pg_isready -h 127.0.0.1 -U \"$POSTGRESQL_USER\" -d \"$POSTGRESQL_DATABASE\""]
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/pgsql/data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: wall-db-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: wall-db
+  labels:
+    app.kubernetes.io/part-of: the-wall
+spec:
+  type: ClusterIP
+  selector:
+    app: wall-db
+  ports:
+    - name: postgresql
+      port: 5432
+      targetPort: postgresql
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wall-web
+  labels:
+    app.kubernetes.io/part-of: the-wall
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: wall-web
+  template:
+    metadata:
+      labels:
+        app: wall-web
+        app.kubernetes.io/part-of: the-wall
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: web
+          image: docker.io/dariadevops2/the-wall@sha256:b23ffc50b1757394fe3cafdcc8428a99feff6a2f789c06265746a15de3ba9c3c
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: wall-web-config
+          env:
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: wall-db-auth
+                  key: username
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: wall-db-auth
+                  key: password
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 48
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 2
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: wall-web
+  labels:
+    app.kubernetes.io/part-of: the-wall
+spec:
+  type: ClusterIP
+  selector:
+    app: wall-web
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: wall-web
+  labels:
+    app.kubernetes.io/part-of: the-wall
+  annotations:
+    haproxy.router.openshift.io/timeout: 30s
+spec:
+  to:
+    kind: Service
+    name: wall-web
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: wall-db-from-web-only
+  labels:
+    app.kubernetes.io/part-of: the-wall
+spec:
+  podSelector:
+    matchLabels:
+      app: wall-db
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: wall-web
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: wall-web
+  labels:
+    app.kubernetes.io/part-of: the-wall
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: wall-web
+  minReplicas: 2
+  maxReplicas: 3
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50
